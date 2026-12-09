@@ -44,7 +44,11 @@
       this.engineOsc1 = null;
       this.engineOsc2 = null;
       this.engineOsc3 = null;
+      this.engineOsc4 = null;
+      this.osc3Gain = null;
+      this.osc4Gain = null;
       this.pulseOsc = null;
+      this.pulseDepth = null;
       this.pulseGain = null;
       this.intakeGain = null;
       this.intakeFilter = null;
@@ -52,6 +56,7 @@
       this.turboGain = null;
       this.lastThrottle = 0;
       this.lastFlutterTime = 0;
+      this._topGearBlend = 0;
 
       this.tireGain = null;
       this.tireFilter = null;
@@ -120,71 +125,71 @@
       this.tireGain.connect(this.masterGain);
       tireSrc.start();
 
-      // 2. Twin-Turbo Inline-6 / V8 Combustion + Exhaust Formant Synthesizer
+      // 2. Twin-Turbo Inline-6 / V8 Combustion + Deep Race Exhaust Synthesizer
       this.engineFilter = this.ctx.createBiquadFilter();
       this.engineFilter.type = 'lowpass';
-      this.engineFilter.frequency.value = 210;
-      this.engineFilter.Q.value = 2.4;
+      this.engineFilter.frequency.value = 200;
+      this.engineFilter.Q.value = 1.05;
 
       this.exhaustGrowlFilter = this.ctx.createBiquadFilter();
       this.exhaustGrowlFilter.type = 'bandpass';
-      this.exhaustGrowlFilter.frequency.value = 310;
-      this.exhaustGrowlFilter.Q.value = 1.9;
+      this.exhaustGrowlFilter.frequency.value = 235;
+      this.exhaustGrowlFilter.Q.value = 1.1;
       this.exhaustGrowlGain = this.ctx.createGain();
-      this.exhaustGrowlGain.gain.value = 0.38;
+      this.exhaustGrowlGain.gain.value = 0.42;
 
       const shaper = this.ctx.createWaveShaper();
       const curve = new Float32Array(256);
       for (let i = 0; i < 256; i++) {
         const x = (i * 2) / 256 - 1;
-        curve[i] = Math.tanh(x * 3.1);
+        curve[i] = Math.tanh(x * 1.95);
       }
       shaper.curve = curve;
 
       this.pulseGain = this.ctx.createGain();
-      this.pulseGain.gain.value = 0.78;
+      this.pulseGain.gain.value = 0.82;
 
       this.pulseOsc = this.ctx.createOscillator();
       this.pulseOsc.type = 'sine';
-      this.pulseOsc.frequency.value = 26;
-      const pulseDepth = this.ctx.createGain();
-      pulseDepth.gain.value = 0.24;
-      this.pulseOsc.connect(pulseDepth);
-      pulseDepth.connect(this.pulseGain.gain);
+      this.pulseOsc.frequency.value = 22;
+      this.pulseDepth = this.ctx.createGain();
+      this.pulseDepth.gain.value = 0.20;
+      this.pulseOsc.connect(this.pulseDepth);
+      this.pulseDepth.connect(this.pulseGain.gain);
       this.pulseOsc.start();
 
       this.engineGain = this.ctx.createGain();
       this.engineGain.gain.value = 0.16;
 
-      // 4 rich harmonic engine orders: Sub (0.5x), Primary Bark (1.0x), I6 Fifth (1.5x), Detuned Snarl (2.02x)
+      // 4 balanced race engine orders: Sub (0.5x), Primary Bark (1.0x), Straight-6 Fifth (1.5x), Smooth Octave (2.005x)
       this.engineOsc1 = this.ctx.createOscillator();
       this.engineOsc1.type = 'sawtooth';
-      this.engineOsc1.frequency.value = 42;
+      this.engineOsc1.frequency.value = 38;
 
       this.engineOsc2 = this.ctx.createOscillator();
       this.engineOsc2.type = 'triangle';
-      this.engineOsc2.frequency.value = 63;
+      this.engineOsc2.frequency.value = 57;
 
       this.engineOsc3 = this.ctx.createOscillator();
       this.engineOsc3.type = 'sine';
-      this.engineOsc3.frequency.value = 21;
+      this.engineOsc3.frequency.value = 19;
 
       this.engineOsc4 = this.ctx.createOscillator();
-      this.engineOsc4.type = 'sawtooth';
-      this.engineOsc4.frequency.value = 85;
+      this.engineOsc4.type = 'triangle';
+      this.engineOsc4.frequency.value = 76;
 
       const osc2Gain = this.ctx.createGain();
-      osc2Gain.gain.value = 0.56;
-      const osc3Gain = this.ctx.createGain();
-      osc3Gain.gain.value = 0.78;
+      osc2Gain.gain.value = 0.62;
+      this.osc3Gain = this.ctx.createGain();
+      this.osc3Gain.gain.value = 0.88;
       this.osc4Gain = this.ctx.createGain();
-      this.osc4Gain.gain.value = 0.24;
+      this.osc4Gain.gain.value = 0.16;
 
       this.engineOsc1.connect(this.engineFilter);
       this.engineOsc2.connect(osc2Gain);
       osc2Gain.connect(this.engineFilter);
-      this.engineOsc3.connect(osc3Gain);
-      osc3Gain.connect(this.engineFilter);
+      this.engineOsc3.connect(this.osc3Gain);
+      this.osc3Gain.connect(this.engineFilter);
       this.engineOsc4.connect(this.osc4Gain);
       this.osc4Gain.connect(this.engineFilter);
 
@@ -201,15 +206,15 @@
       this.engineOsc3.start();
       this.engineOsc4.start();
 
-      // Deep exhaust idle/throttle rumble noise layer
+      // Deep exhaust idle/throttle rumble + high-speed intake/race roar noise layer
       const intakeSrc = this.ctx.createBufferSource();
       intakeSrc.buffer = noiseBuffer;
       intakeSrc.loop = true;
 
       this.intakeFilter = this.ctx.createBiquadFilter();
       this.intakeFilter.type = 'bandpass';
-      this.intakeFilter.frequency.value = 460;
-      this.intakeFilter.Q.value = 1.4;
+      this.intakeFilter.frequency.value = 380;
+      this.intakeFilter.Q.value = 0.95;
 
       this.intakeGain = this.ctx.createGain();
       this.intakeGain.gain.value = 0.0;
@@ -219,10 +224,10 @@
       this.intakeGain.connect(this.masterGain);
       intakeSrc.start();
 
-      // Twin-turbocharger spool whistle
+      // Twin-turbocharger compressor spool (subtle during acceleration, settles cleanly at top speed)
       this.turboOsc = this.ctx.createOscillator();
       this.turboOsc.type = 'sine';
-      this.turboOsc.frequency.value = 2100;
+      this.turboOsc.frequency.value = 1450;
       this.turboGain = this.ctx.createGain();
       this.turboGain.gain.value = 0.0;
       this.turboOsc.connect(this.turboGain);
@@ -407,7 +412,7 @@
       }
     }
 
-    update(speedMps, rpm, throttle, isPaused, nowMs) {
+    update(speedMps, rpm, throttle, isPaused, nowMs, gear, gearMode) {
       if (!this.initialized || !this.ctx) return;
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
@@ -428,8 +433,8 @@
       this._wasPaused = false;
 
       const tMs = nowMs || performance.now();
-      const speedRatio = Math.min(1.0, Math.max(0.0, speedMps / 65.0));
-      const rpmNorm = Math.min(1.0, Math.max(0.0, (rpm - 850) / 6650));
+      const speedRatio = Math.min(1.0, Math.max(0.0, speedMps / 68.0));
+      const rpmNorm = Math.min(1.0, Math.max(0.0, (rpm - 850) / 6400));
 
       if (this.lastThrottle > 0.55 && throttle < 0.12 && rpmNorm > 0.42) {
         this.playTurboFlutter(rpmNorm);
@@ -438,33 +443,56 @@
       }
       this.lastThrottle = throttle;
 
-      // Throttle continuous AudioParam IPC scheduling to ~26Hz with 45ms hardware smoothing
+      // Throttle continuous AudioParam IPC scheduling to ~26Hz with smooth hardware interpolation
       if (tMs - this._lastAudioMs < 38) return;
       this._lastAudioMs = tMs;
 
       const now = this.ctx.currentTime;
-      // BMW TwinPower Inline-6 firing cadence (~36 Hz rumble idle to ~215 Hz scream at redline)
-      const baseFreq = 36 + Math.pow(rpmNorm, 1.08) * 179;
-      this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.042);
-      this.engineOsc2.frequency.setTargetAtTime(baseFreq * 1.5, now, 0.042);
-      this.engineOsc3.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.042);
-      this.engineOsc4.frequency.setTargetAtTime(baseFreq * 2.02, now, 0.042);
-      this.pulseOsc.frequency.setTargetAtTime(Math.max(14, rpm / 28), now, 0.045);
+      const inTopGear = (gear || 1) >= 6;
+      const topTarget = inTopGear ? Math.min(1.0, Math.max(0.0, (speedRatio - 0.78) / 0.22)) : 0.0;
+      this._topGearBlend += (topTarget - this._topGearBlend) * 0.18;
+      const topCalm = this._topGearBlend;
+      const isAutoTopCruise = inTopGear && gearMode !== 'manual' && topCalm > 0.2;
 
-      this.osc4Gain.gain.setTargetAtTime(0.14 + throttle * 0.24 + rpmNorm * 0.12, now, 0.045);
-      this.engineFilter.frequency.setTargetAtTime(195 + rpmNorm * 820 + throttle * 390, now, 0.048);
-      this.exhaustGrowlFilter.frequency.setTargetAtTime(240 + rpmNorm * 580 + throttle * 160, now, 0.052);
-      this.exhaustGrowlGain.gain.setTargetAtTime(0.28 + throttle * 0.32, now, 0.052);
-      this.engineGain.gain.setTargetAtTime(0.16 + rpmNorm * 0.16 + throttle * 0.11, now, 0.048);
+      // BMW TwinPower Race Firing Cadence: rich low-end growl (~34 Hz idle) climbing into smooth ~158 Hz top-end roar (never shrill buzzer)
+      const baseFreq = 34 + Math.pow(rpmNorm, 1.04) * 124;
+      this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.048);
+      this.engineOsc2.frequency.setTargetAtTime(baseFreq * 1.5, now, 0.048);
+      this.engineOsc3.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.048);
+      this.engineOsc4.frequency.setTargetAtTime(baseFreq * 2.005, now, 0.048);
 
-      this.intakeFilter.frequency.setTargetAtTime(360 + rpmNorm * 1050, now, 0.058);
-      this.intakeGain.gain.setTargetAtTime(throttle * (0.04 + rpmNorm * 0.14), now, 0.058);
+      // Keep cylinder firing chop strictly in low/mid RPM so high RPM & top speed never produce metallic AM buzz
+      this.pulseOsc.frequency.setTargetAtTime(Math.min(48, Math.max(12, rpm / 44)), now, 0.055);
+      const pulseAmt = Math.max(0.015, 0.20 * (1.0 - Math.max(0.0, rpmNorm - 0.22) * 1.45)) * (1.0 - topCalm * 0.65);
+      if (this.pulseDepth) {
+        this.pulseDepth.gain.setTargetAtTime(pulseAmt, now, 0.06);
+      }
 
-      this.turboOsc.frequency.setTargetAtTime(1850 + rpmNorm * 3100, now, 0.065);
-      this.turboGain.gain.setTargetAtTime(Math.max(0, rpmNorm - 0.34) * 0.024 * (0.35 + throttle * 0.65), now, 0.072);
+      // Boost deep sub & warm exhaust body at full speed while smoothing upper harmonic edge
+      if (this.osc3Gain) {
+        this.osc3Gain.gain.setTargetAtTime(0.84 + topCalm * 0.34 + throttle * 0.12, now, 0.065);
+      }
+      const upperHarmonic = (0.10 + throttle * 0.14 + rpmNorm * 0.08) * (1.0 - topCalm * 0.52);
+      this.osc4Gain.gain.setTargetAtTime(upperHarmonic, now, 0.055);
+
+      const filterCeiling = isAutoTopCruise ? (185 + rpmNorm * 440 + throttle * 165) : (180 + rpmNorm * 560 + throttle * 235);
+      this.engineFilter.frequency.setTargetAtTime(filterCeiling, now, 0.055);
+
+      this.exhaustGrowlFilter.frequency.setTargetAtTime(195 + rpmNorm * 310 + throttle * 95 - topCalm * 45, now, 0.06);
+      this.exhaustGrowlGain.gain.setTargetAtTime(0.32 + throttle * 0.30 + topCalm * 0.14, now, 0.06);
+      this.engineGain.gain.setTargetAtTime(0.16 + rpmNorm * 0.14 + throttle * 0.10 + topCalm * 0.03, now, 0.055);
+
+      // Deep induction + aerodynamic race roar swells naturally with speed
+      this.intakeFilter.frequency.setTargetAtTime(290 + rpmNorm * 540 + topCalm * 120, now, 0.065);
+      this.intakeGain.gain.setTargetAtTime(throttle * (0.04 + rpmNorm * 0.11 + topCalm * 0.05), now, 0.065);
+
+      // Turbo whistle active during lower-gear hard spooling, smoothly fades out once cruising at top speed
+      this.turboOsc.frequency.setTargetAtTime(1320 + rpmNorm * 1450, now, 0.075);
+      const spoolPresence = Math.max(0, rpmNorm - 0.32) * (1.0 - topCalm * 0.78);
+      this.turboGain.gain.setTargetAtTime(spoolPresence * 0.015 * (0.35 + throttle * 0.65), now, 0.08);
 
       // Speed-based aero wind rush + wet tire hiss
-      const tireCutoff = 480 + speedRatio * 1850;
+      const tireCutoff = 420 + speedRatio * 1480;
       const tireVol = Math.min(0.28, Math.pow(speedRatio, 1.15) * 0.24);
       this.tireFilter.frequency.setTargetAtTime(tireCutoff, now, 0.08);
       this.tireGain.gain.setTargetAtTime(tireVol, now, 0.08);
@@ -4701,7 +4729,7 @@
         throttle = state.keys.up ? 1 : 0;
         const brakeInput = (state.keys.down || state.keys.brake) ? 1 : 0;
         const maxSpeed = 68.0;
-        const gearThresholds = [0, 13, 24, 35, 47, 58, 69];
+        const gearThresholds = [0, 12, 23, 34, 45, 56, 69];
 
         if (state.custom.gearMode === 'manual') {
           const gCap = Math.min(maxSpeed, gearThresholds[state.gear]);
@@ -4721,7 +4749,11 @@
           }
           const gMin = gearThresholds[state.gear - 1];
           const gearRatio = Math.min(1, Math.max(0, (state.speed - gMin * 0.65) / Math.max(1, gCap - gMin * 0.65)));
-          const targetRpm = state.speed < 0.5 ? 950 : (2000 + gearRatio * 5200 + throttle * 450);
+          const targetRpm = state.speed < 0.5
+            ? 950
+            : (state.gear === 6
+              ? (4100 + gearRatio * 1750 + throttle * 240)
+              : (2050 + gearRatio * 4850 + throttle * 380));
           state.rpm = THREE.MathUtils.lerp(state.rpm, targetRpm, Math.min(1, dt * 10));
         } else {
           if (throttle > 0) {
@@ -4749,8 +4781,12 @@
           const gMin = gearThresholds[state.gear - 1];
           const gMax = Math.min(68, gearThresholds[state.gear]);
           const gearRatio = Math.min(1, Math.max(0, (state.speed - gMin) / Math.max(1, gMax - gMin)));
-          const targetRpm = state.speed < 0.5 ? 900 : (2100 + gearRatio * 4900 + throttle * 450);
-          state.rpm = THREE.MathUtils.lerp(state.rpm, targetRpm, Math.min(1, dt * 10));
+          const targetRpm = state.speed < 0.5
+            ? 900
+            : (state.gear === 6
+              ? (4050 + gearRatio * 1550 + throttle * 210)
+              : (2150 + gearRatio * 4350 + throttle * 320));
+          state.rpm = THREE.MathUtils.lerp(state.rpm, targetRpm, Math.min(1, dt * 9));
         }
 
         const steerInput = state.analogSteer !== null
@@ -4805,7 +4841,7 @@
         state.rpm = 0;
       }
 
-      audioEngine.update(state.speed, state.rpm, throttle, isPaused || state.mode !== 'PLAYING', now);
+      audioEngine.update(state.speed, state.rpm, throttle, isPaused || state.mode !== 'PLAYING', now, state.gear, state.custom.gearMode);
 
       // 2. Scroll Highway Asphalt, Shoulders, Reflectors, Streetlights & Gantries (Direct Float32 writes!)
       const scrollDelta = state.speed * dt;
